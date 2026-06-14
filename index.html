@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="pt-pt">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BioIdentifica - Captura</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        :root { --primary: #15803d; }
+        body { background-color: #f0fdf4; }
+    </style>
+</head>
+<body class="font-sans antialiased text-gray-900">
+
+    <div class="flex flex-col h-screen max-w-md mx-auto bg-white shadow-xl">
+
+        <header class="p-4 border-b-2 border-emerald-100 bg-emerald-50 text-center">
+            <h1 class="text-2xl font-bold text-emerald-800 tracking-tight">BioIdentifica</h1>
+            <p class="text-sm text-emerald-700">Captura e Georreferenciamento</p>
+        </header>
+
+        <div id="capture-area" class="flex-grow relative bg-gray-950 overflow-hidden">
+            <video id="camera-feed" autoplay playsinline class="absolute inset-0 w-full h-full object-cover"></video>
+            <canvas id="photo-preview" class="absolute inset-0 w-full h-full object-cover hidden"></canvas>
+            
+            <div id="gps-status" class="absolute bottom-4 left-4 right-4 p-2 rounded-lg text-xs font-semibold shadow-lg text-center bg-gray-900/70 text-gray-300">
+                Aguardando GPS...
+            </div>
+        </div>
+
+        <footer class="p-5 border-t border-gray-100 bg-white">
+            <div class="flex items-center justify-around gap-4">
+                
+                <button id="btn-retake" class="hidden p-4 rounded-full bg-gray-100 hover:bg-gray-200 transition text-gray-700">
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-7 h-7">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182m0-4.991v4.99" />
+                    </svg>
+                </button>
+
+                <button id="btn-capture" class="p-6 rounded-full bg-emerald-600 hover:bg-emerald-700 transition shadow-emerald-300/50 shadow-2xl scale-110" disabled>
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-9 h-9 text-white">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6.827 6.175A2.31 2.31 0 015.186 7.23c-.38.054-.757.112-1.134.175C2.999 7.58 2.25 8.507 2.25 9.574V18a2.25 2.25 0 002.25 2.25h15a2.25 2.25 0 002.25-2.25V9.574c0-1.067-.75-1.994-1.802-2.169a47.865 47.865 0 00-1.134-.175 2.31 2.31 0 01-1.64-1.055l-.822-1.316a2.192 2.192 0 00-1.736-1.039 48.774 48.774 0 00-5.232 0 2.192 2.192 0 00-1.736 1.039l-.821 1.316z" />
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M16.5 12.75a4.5 4.5 0 11-9 0 4.5 4.5 0 019 0zM18.75 10.5h.008v.008h-.008V10.5z" />
+                    </svg>
+                </button>
+
+                <button id="btn-send" class="hidden p-4 rounded-full bg-emerald-100 hover:bg-emerald-200 transition text-emerald-800">
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-7 h-7">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 12L3.269 3.126A59.768 59.768 0 0121.485 12 59.77 59.77 0 013.27 20.876L5.999 12zm0 0h7.5" />
+                    </svg>
+                </button>
+
+            </div>
+        </footer>
+
+    </div>
+
+    <script>
+        const cameraFeed = document.getElementById('camera-feed');
+        const photoPreview = document.getElementById('photo-preview');
+        const gpsStatus = document.getElementById('gps-status');
+        const btnCapture = document.getElementById('btn-capture');
+        const btnRetake = document.getElementById('btn-retake');
+        const btnSend = document.getElementById('btn-send');
+
+        let currentCoordinates = null;
+        let currentPhotoBlob = null;
+
+        // Iniciar Câmara
+        async function startCamera() {
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({ 
+                    video: { facingMode: { exact: "environment" } }, 
+                    audio: false 
+                });
+                cameraFeed.srcObject = stream;
+                cameraFeed.classList.remove('hidden');
+                photoPreview.classList.add('hidden');
+            } catch (err) {
+                console.warn("A tentar aceder à câmara frontal como alternativa...", err);
+                try {
+                    const streamFallback = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+                    cameraFeed.srcObject = streamFallback;
+                    cameraFeed.classList.remove('hidden');
+                    photoPreview.classList.add('hidden');
+                } catch (errFallback) {
+                    gpsStatus.innerHTML = "Erro: Permissão de câmara negada.";
+                    gpsStatus.classList.replace('text-gray-300', 'text-red-300');
+                }
+            }
+        }
+
+        // Iniciar GPS
+        function startGpsTracking() {
+            if (!navigator.geolocation) {
+                gpsStatus.innerHTML = "GPS não suportado.";
+                return;
+            }
+
+            navigator.geolocation.watchPosition(
+                (position) => {
+                    const lat = position.coords.latitude.toFixed(6);
+                    const lon = position.coords.longitude.toFixed(6);
+                    currentCoordinates = { lat, lon };
+                    
+                    gpsStatus.innerHTML = `GPS: <span class="text-white font-mono">${lat}, ${lon}</span>`;
+                    gpsStatus.classList.replace('bg-gray-900/70', 'bg-emerald-900/70');
+                    btnCapture.disabled = false; // Desbloqueia a captura
+                },
+                (err) => {
+                    gpsStatus.innerHTML = "Aguardando sinal de GPS...";
+                    gpsStatus.classList.replace('bg-emerald-900/70', 'bg-red-900/70');
+                    // Desbloqueia na mesma para testes locais, mas com aviso
+                    btnCapture.disabled = false; 
+                },
+                { enableHighAccuracy: true, timeout: 5000, maximumAge: 0 }
+            );
+        }
+
+        // Ação: Tirar Foto
+        btnCapture.addEventListener('click', () => {
+            photoPreview.width = cameraFeed.videoWidth;
+            photoPreview.height = cameraFeed.videoHeight;
+            const context = photoPreview.getContext('2d');
+            context.drawImage(cameraFeed, 0, 0, photoPreview.width, photoPreview.height);
+
+            cameraFeed.classList.add('hidden');
+            photoPreview.classList.remove('hidden');
+
+            photoPreview.toBlob((blob) => { currentPhotoBlob = blob; }, 'image/jpeg', 0.9);
+
+            btnCapture.classList.add('hidden');
+            btnRetake.classList.remove('hidden');
+            btnSend.classList.remove('hidden');
+        });
+
+        // Ação: Descartar Foto
+        btnRetake.addEventListener('click', () => {
+            currentPhotoBlob = null;
+            cameraFeed.classList.remove('hidden');
+            photoPreview.classList.add('hidden');
+            btnCapture.classList.remove('hidden');
+            btnRetake.classList.add('hidden');
+            btnSend.classList.add('hidden');
+        });
+
+        // Ação: Enviar para o Python e Mostrar Resultados
+        btnSend.addEventListener('click', async () => {
+            if (!currentPhotoBlob) return;
+
+            const latEnvio = currentCoordinates ? currentCoordinates.lat : 0;
+            const lonEnvio = currentCoordinates ? currentCoordinates.lon : 0;
+
+            const formData = new FormData();
+            formData.append('image', currentPhotoBlob, 'planta.jpg');
+            formData.append('latitude', latEnvio);
+            formData.append('longitude', lonEnvio);
+
+            try {
+                btnSend.disabled = true;
+                gpsStatus.innerHTML = "A analisar na base de dados taxonómica...";
+                
+                const response = await fetch('/api/identificar', { method: 'POST', body: formData });
+
+                if (response.ok) {
+                    const res = await response.json();
+                    const tax = res.taxonomia;
+                    
+                    // Criar e exibir o Cartão de Resultados HTML
+                    const painelResultado = document.createElement('div');
+                    painelResultado.className = "absolute inset-0 bg-white z-50 flex flex-col p-6 overflow-y-auto animate-fade-in";
+                    painelResultado.innerHTML = `
+                        <div class="flex justify-between items-center mb-6">
+                            <h2 class="text-2xl font-bold text-emerald-800">Ficha Botânica</h2>
+                            <span class="bg-emerald-100 text-emerald-800 text-xs font-bold px-3 py-1 rounded-full">Precisão: ${tax.confianca_ia}%</span>
+                        </div>
+                        
+                        <div class="bg-gray-50 rounded-lg p-4 border border-gray-200 mb-4">
+                            <h3 class="text-sm font-semibold text-gray-500 uppercase tracking-wider mb-2">Hierarquia Taxonómica</h3>
+                            <ul class="text-sm space-y-1 text-gray-700">
+                                <li><span class="font-bold text-gray-900">Reino:</span> ${tax.reino}</li>
+                                <li><span class="font-bold text-gray-900">Filo:</span> ${tax.filo}</li>
+                                <li><span class="font-bold text-gray-900">Classe:</span> ${tax.classe}</li>
+                                <li><span class="font-bold text-gray-900">Ordem:</span> ${tax.ordem}</li>
+                                <li><span class="font-bold text-gray-900">Família:</span> ${tax.familia}</li>
+                                <li><span class="font-bold text-gray-900">Género:</span> <i>${tax.genero}</i></li>
+                            </ul>
+                        </div>
+
+                        <div class="bg-emerald-50 rounded-lg p-4 border border-emerald-200 mb-4 shadow-sm">
+                            <h3 class="text-sm font-semibold text-emerald-700 uppercase tracking-wider mb-1">Espécie Identificada</h3>
+                            <p class="text-xl italic font-bold text-gray-900">${tax.especie}</p>
+                            <p class="text-sm text-gray-600">${tax.autoria}</p>
+                        </div>
+                        
+                        <div class="bg-gray-50 rounded-lg p-4 border border-gray-200 mb-6">
+                            <h3 class="text-sm font-semibold text-gray-500 uppercase tracking-wider mb-2">Dados Geográficos e Morfologia</h3>
+                            <p class="text-xs text-gray-600 mb-1">🌍 Coordenadas: ${latEnvio}, ${lonEnvio}</p>
+                            <p class="text-xs text-amber-600 border-t border-gray-200 pt-2 mt-2">
+                                ⚠️ <b>Nota:</b> Hábito e ocorrência em biomas (ex: Caatinga, Mata Atlântica) requerem cruzamento dos dados exportados com a base da Flora do Brasil no QGIS/Python.
+                            </p>
+                        </div>
+
+                        <button id="btn-fechar-resultado" class="w-full py-4 bg-gray-900 text-white rounded-xl font-bold hover:bg-gray-800 transition">
+                            Nova Captura
+                        </button>
+                    `;
+                    
+                    document.getElementById('capture-area').appendChild(painelResultado);
+                    
+                    // Ação do botão "Nova Captura"
+                    document.getElementById('btn-fechar-resultado').addEventListener('click', () => {
+                        painelResultado.remove();
+                        btnRetake.click(); // Volta à câmara
+                    });
+
+                } else {
+                    alert(`❌ Erro do servidor: ${await response.text()}`);
+                    btnRetake.click();
+                }
+            } catch (error) {
+                alert("❌ Falha na comunicação com o servidor.");
+            } finally {
+                btnSend.disabled = false;
+                if(currentCoordinates) gpsStatus.innerHTML = `GPS: <span class="text-white">${currentCoordinates.lat}, ${currentCoordinates.lon}</span>`;
+            }
+        });
+
+        // Arranque
+        startCamera();
+        startGpsTracking();
+
+    </script>
+</body>
+</html>
