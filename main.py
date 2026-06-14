@@ -7,7 +7,8 @@ import httpx
 app = FastAPI(title="BioIdentifica API", version="2.0")
 
 PLANTNET_API_KEY = "2b10WAncN0iQDPvFP6x3iL7u" # <-- COLOQUE A SUA CHAVE AQUI
-PLANTNET_URL = f"https://my-api.plantnet.org/v2/identify/all?api-key={PLANTNET_API_KEY}"
+PLANTNET_URL = f"https://my-api.plantnet.org/v2/identify/all?api-key={PLANTNET_API_KEY}&lang=pt"
+
 GBIF_TAXON_URL = "https://api.gbif.org/v1/species/match"
 
 # --- 1. Novos Modelos de Dados (Mais Completos) ---
