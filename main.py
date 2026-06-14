@@ -1,5 +1,5 @@
 from fastapi import FastAPI, File, UploadFile, Form, HTTPException
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, FileResponse
 from pydantic import BaseModel
 from typing import Optional
 import httpx
@@ -41,6 +41,13 @@ async def carregar_interface_pwa():
             return f.read()
     except FileNotFoundError:
         return "<h1>Erro</h1><p>Ficheiro index.html não encontrado.</p>"
+@app.get("/manifest.json")
+async def entregar_manifesto():
+    return FileResponse("manifest.json")
+
+@app.get("/icon.png")
+async def entregar_icone():
+    return FileResponse("icon.png")
 
 async def identificar_via_plantnet(image_bytes: bytes) -> tuple[str, float]:
     async with httpx.AsyncClient() as client:
