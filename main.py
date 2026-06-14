@@ -20,6 +20,7 @@ class DadosTaxonomicos(BaseModel):
     genero: str
     especie: str
     autoria: Optional[str] = "Não informada"
+    nomes_populares: str = "Não registado"
     confianca_ia: float
 
 class DadosMorfologicos(BaseModel):
@@ -49,7 +50,7 @@ async def entregar_manifesto():
 async def entregar_icone():
     return FileResponse("icon.png")
 
-async def identificar_via_plantnet(image_bytes: bytes) -> tuple[str, float]:
+async def identificar_via_plantnet(image_bytes: bytes) -> tuple[str, float, str]:
     async with httpx.AsyncClient() as client:
         files = {'images': ('planta.jpg', image_bytes, 'image/jpeg')}
         response = await client.post(PLANTNET_URL, files=files, timeout=20.0)
@@ -60,7 +61,12 @@ async def identificar_via_plantnet(image_bytes: bytes) -> tuple[str, float]:
             melhor = dados["results"][0]
             nome = melhor["species"]["scientificNameWithoutAuthor"]
             confianca = melhor["score"] * 100
-            return nome, round(confianca, 2)
+            
+            # NOVO: Capturando os nomes populares
+            nomes_lista = melhor["species"].get("commonNames", [])
+            nomes_populares = ", ".join(nomes_lista) if nomes_lista else "Nenhum registo na base"
+            
+            return nome, round(confianca, 2), nomes_populares
         raise HTTPException(status_code=404, detail="Não reconhecida.")
 
 async def validar_dados_botanicos(nome_cientifico: str) -> dict:
@@ -90,7 +96,8 @@ async def receber_captura_campo(
     image: UploadFile = File(...)
 ):
     conteudo_imagem = await image.read()
-    nome_cientifico, confianca = await identificar_via_plantnet(conteudo_imagem)
+    # Adicione a variável nomes_populares aqui:
+    nome_cientifico, confianca, nomes_populares = await identificar_via_plantnet(conteudo_imagem)
     dados_oficiais = await validar_dados_botanicos(nome_cientifico)
     
     taxonomia = DadosTaxonomicos(
@@ -102,6 +109,7 @@ async def receber_captura_campo(
         genero=dados_oficiais["genero"],
         especie=nome_cientifico,
         autoria=dados_oficiais["autoria"] if dados_oficiais["autoria"] else "Não registada",
+        nomes_populares=nomes_populares, # <-- ADICIONE ESTA LINHA AQUI
         confianca_ia=confianca
     )
     
