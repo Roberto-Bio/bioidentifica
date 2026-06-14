@@ -6,12 +6,12 @@ import httpx
 
 app = FastAPI(title="BioIdentifica API", version="2.0")
 
+# --- CONFIGURAÇÕES ---
 PLANTNET_API_KEY = "2b10WAncN0iQDPvFP6x3iL7u" # <-- COLOQUE A SUA CHAVE AQUI
 PLANTNET_URL = f"https://my-api.plantnet.org/v2/identify/all?api-key={PLANTNET_API_KEY}&lang=pt"
-
 GBIF_TAXON_URL = "https://api.gbif.org/v1/species/match"
 
-# --- 1. Novos Modelos de Dados (Mais Completos) ---
+# --- MODELOS DE DADOS ---
 class DadosTaxonomicos(BaseModel):
     reino: str
     filo: str
@@ -25,8 +25,6 @@ class DadosTaxonomicos(BaseModel):
     confianca_ia: float
 
 class DadosMorfologicos(BaseModel):
-    # As APIs abertas não fornecem morfologia. Isto prepara o terreno 
-    # para cruzamento futuro com as planilhas oficiais.
     habito: str = "Requer cruzamento com base local"
     dominio_fitogeografico: str = "Requer cruzamento com base local"
 
@@ -36,6 +34,7 @@ class PlantaIdentificada(BaseModel):
     morfologia: DadosMorfologicos
     geojson: dict
 
+# --- ROTAS DA INTERFACE E PWA ---
 @app.get("/", response_class=HTMLResponse)
 async def carregar_interface_pwa():
     try:
@@ -43,14 +42,17 @@ async def carregar_interface_pwa():
             return f.read()
     except FileNotFoundError:
         return "<h1>Erro</h1><p>Ficheiro index.html não encontrado.</p>"
+
 @app.get("/manifest.json")
 async def entregar_manifesto():
     return FileResponse("manifest.json")
 
-@app.get("/icon.png")
+@app.get("/icon.svg")
 async def entregar_icone():
-    return FileResponse("icon.png")
+    # Se optou pelo icon.png, mude o texto abaixo para "icon.png"
+    return FileResponse("icon.svg") 
 
+# --- FUNÇÕES DE PROCESSAMENTO ---
 async def identificar_via_plantnet(image_bytes: bytes) -> tuple[str, float, str]:
     async with httpx.AsyncClient() as client:
         files = {'images': ('planta.jpg', image_bytes, 'image/jpeg')}
@@ -63,7 +65,6 @@ async def identificar_via_plantnet(image_bytes: bytes) -> tuple[str, float, str]
             nome = melhor["species"]["scientificNameWithoutAuthor"]
             confianca = melhor["score"] * 100
             
-            # NOVO: Capturando os nomes populares
             nomes_lista = melhor["species"].get("commonNames", [])
             nomes_populares = ", ".join(nomes_lista) if nomes_lista else "Nenhum registo na base"
             
@@ -71,7 +72,6 @@ async def identificar_via_plantnet(image_bytes: bytes) -> tuple[str, float, str]
         raise HTTPException(status_code=404, detail="Não reconhecida.")
 
 async def validar_dados_botanicos(nome_cientifico: str) -> dict:
-    """ Agora extrai a hierarquia completa do GBIF """
     async with httpx.AsyncClient() as client:
         params = {"name": nome_cientifico, "strict": "false"}
         response = await client.get(GBIF_TAXON_URL, params=params, timeout=15.0)
@@ -90,6 +90,7 @@ async def validar_dados_botanicos(nome_cientifico: str) -> dict:
             }
         return {"reino": "-", "filo": "-", "classe": "-", "ordem": "-", "familia": "-", "genero": "-", "autoria": "-"}
 
+# --- ROTA PRINCIPAL DA CÂMARA ---
 @app.post("/api/identificar", response_model=PlantaIdentificada)
 async def receber_captura_campo(
     latitude: float = Form(...),
@@ -97,7 +98,6 @@ async def receber_captura_campo(
     image: UploadFile = File(...)
 ):
     conteudo_imagem = await image.read()
-    # Adicione a variável nomes_populares aqui:
     nome_cientifico, confianca, nomes_populares = await identificar_via_plantnet(conteudo_imagem)
     dados_oficiais = await validar_dados_botanicos(nome_cientifico)
     
@@ -110,7 +110,7 @@ async def receber_captura_campo(
         genero=dados_oficiais["genero"],
         especie=nome_cientifico,
         autoria=dados_oficiais["autoria"] if dados_oficiais["autoria"] else "Não registada",
-        nomes_populares=nomes_populares, # <-- ADICIONE ESTA LINHA AQUI
+        nomes_populares=nomes_populares,
         confianca_ia=confianca
     )
     
@@ -123,6 +123,6 @@ async def receber_captura_campo(
     return PlantaIdentificada(
         id_captura=f"CAP-{image.filename}",
         taxonomia=taxonomia,
-        morfologia=DadosMorfologicos(), # Placeholder para expansão futura
+        morfologia=DadosMorfologicos(),
         geojson=geojson
     )
