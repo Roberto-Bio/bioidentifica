@@ -1,0 +1,17 @@
+{
+  "name": "ProvaQR — Avaliações e correção",
+  "short_name": "ProvaQR",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#f3f6fa",
+  "theme_color": "#0f172a",
+  "description": "Criador de provas com QR Code e leitura de bolinhas da própria atividade pelo celular.",
+  "icons": [
+    {
+      "src": "./assets/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

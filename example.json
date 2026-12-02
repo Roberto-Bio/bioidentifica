@@ -1,0 +1,75 @@
+{
+  "title": "DEMONSTRAÇÃO — não usar como avaliação real",
+  "teacher": "Professor(a) — Exemplo",
+  "qCount": 6,
+  "aCount": 4,
+  "vCount": 4,
+  "questions": [
+    {
+      "id": "demo1",
+      "text": "Quanto é 2 + 2?",
+      "options": [
+        "4",
+        "5",
+        "6",
+        "8"
+      ],
+      "answer": 0
+    },
+    {
+      "id": "demo2",
+      "text": "A água congela aproximadamente a quantos graus Celsius?",
+      "options": [
+        "0 °C",
+        "30 °C",
+        "70 °C",
+        "100 °C"
+      ],
+      "answer": 0
+    },
+    {
+      "id": "demo3",
+      "text": "Qual planeta é conhecido como planeta vermelho?",
+      "options": [
+        "Marte",
+        "Terra",
+        "Vênus",
+        "Júpiter"
+      ],
+      "answer": 0
+    },
+    {
+      "id": "demo4",
+      "text": "Qual animal é um mamífero?",
+      "options": [
+        "Golfinho",
+        "Tubarão",
+        "Sardinha",
+        "Atum"
+      ],
+      "answer": 0
+    },
+    {
+      "id": "demo5",
+      "text": "Qual unidade usamos para medir massa?",
+      "options": [
+        "Quilograma",
+        "Segundo",
+        "Metro",
+        "Litro"
+      ],
+      "answer": 0
+    },
+    {
+      "id": "demo6",
+      "text": "Qual é o resultado de 3 × 4?",
+      "options": [
+        "12",
+        "9",
+        "7",
+        "16"
+      ],
+      "answer": 0
+    }
+  ]
+}
